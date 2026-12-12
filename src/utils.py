@@ -9,9 +9,4 @@ def format_timestamp(seconds):
 
     seconds, centiseconds = divmod(remainder, 100)
 
-    return (
-        f"{hours:02d}:"
-        f"{minutes:02d}:"
-        f"{seconds:02d}."
-        f"{centiseconds:02d}"
-    )
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{centiseconds:02d}"

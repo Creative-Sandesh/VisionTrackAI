@@ -16,6 +16,8 @@ dist/
 .uv-cache/
 outputs/
 logs/
+*.log
+*.tmp
 
 # Local settings and secrets
 .env
@@ -26,8 +28,13 @@ logs/
 
 # Large local video and model files
 data/*.mp4
+data/*.avi
+data/*.mov
+data/*.mkv
 *.pt
+*.onnx
 
 # Operating system files
 .DS_Store
 Thumbs.db
+docs/

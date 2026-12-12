@@ -1,4 +1,3 @@
-
 import pytest
 
 from src.trajectory import TrajectoryTracker
@@ -10,9 +9,7 @@ def test_trajectory_creation():
 
     tracker.update(1, (100, 200), 0.0)
 
-    assert tracker.get_points(1) == [
-        (100, 200)
-    ]
+    assert tracker.get_points(1) == [(100, 200)]
 
 
 def test_movement_distance():
@@ -27,18 +24,10 @@ def test_movement_distance():
 
 def test_bounded_history():
 
-    tracker = TrajectoryTracker(
-        max_points=3,
-        min_distance=1.0
-    )
+    tracker = TrajectoryTracker(max_points=3, min_distance=1.0)
 
     for index in range(5):
-
-        tracker.update(
-            1,
-            (index * 10, 0),
-            index * 0.1
-        )
+        tracker.update(1, (index * 10, 0), index * 0.1)
 
     assert len(tracker.get_points(1)) == 3
 
@@ -47,9 +36,7 @@ def test_bounded_history():
 
 def test_jitter_filtering():
 
-    tracker = TrajectoryTracker(
-        min_distance=3.0
-    )
+    tracker = TrajectoryTracker(min_distance=3.0)
 
     tracker.update(1, (100, 100), 0.0)
     tracker.update(1, (101, 101), 0.1)
@@ -73,9 +60,7 @@ def test_independent_tracking_ids():
 
 def test_occlusion_gap():
 
-    tracker = TrajectoryTracker(
-        max_gap=1.0
-    )
+    tracker = TrajectoryTracker(max_gap=1.0)
 
     tracker.update(1, (100, 100), 0.0)
     tracker.update(1, (110, 100), 0.1)

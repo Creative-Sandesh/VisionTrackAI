@@ -1,6 +1,4 @@
-
 class EventState:
-
     def __init__(self):
 
         # Store per-track event state
@@ -20,9 +18,7 @@ class EventState:
     def action_changed(self, track_id, action):
 
         # Retrieve previous behavior
-        previous = self.previous_actions.get(
-            track_id
-        )
+        previous = self.previous_actions.get(track_id)
 
         if previous == action:
             return False, previous
@@ -32,13 +28,7 @@ class EventState:
 
         return True, previous
 
-    def should_alert(
-        self,
-        track_id,
-        zone_name,
-        current_dwell,
-        threshold
-    ):
+    def should_alert(self, track_id, zone_name, current_dwell, threshold):
 
         key = (track_id, zone_name)
 
@@ -57,17 +47,14 @@ class EventState:
     def reset_zone(self, track_id, zone_name):
 
         # Allow alerts during future visits
-        self.extended_alerts.discard(
-            (track_id, zone_name)
-        )
+        self.extended_alerts.discard((track_id, zone_name))
 
     def expired_tracks(self, timestamp, timeout=5.0):
 
         # Identify inactive tracks
         return [
             track_id
-            for track_id, last_seen
-            in self.last_seen.items()
+            for track_id, last_seen in self.last_seen.items()
             if timestamp - last_seen > timeout
         ]
 
@@ -78,7 +65,5 @@ class EventState:
         self.last_seen.pop(track_id, None)
 
         self.extended_alerts = {
-            key
-            for key in self.extended_alerts
-            if key[0] != track_id
+            key for key in self.extended_alerts if key[0] != track_id
         }
