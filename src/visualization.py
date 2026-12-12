@@ -30,4 +30,16 @@ def draw_label(
         thickness,
         cv2.LINE_AA
     )
+
+
+def get_track_color(track_id):
+
+    if track_id is None:
+        return (128, 128, 128)
+
+    return (
+        (track_id * 37) % 156 + 100,
+        (track_id * 17) % 156 + 100,
+        (track_id * 29) % 156 + 100
+    )
     

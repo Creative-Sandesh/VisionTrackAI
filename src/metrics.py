@@ -1,5 +1,7 @@
 from collections import deque
 
+
+
 class PerformanceMonitor:
     def __init__(self, window_size=120, warmup_frames=10):
         self.frame_times = deque(maxlen=window_size)
