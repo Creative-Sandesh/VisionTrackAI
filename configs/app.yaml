@@ -1,0 +1,66 @@
+
+application:
+  name: "VisionTrack AI"
+  version: "1.0.0"
+
+video:
+  source: "data/CCTV_FOOTAGE.mp4"
+  width: 1280
+  height: 720
+  save_video: true
+  display: true
+
+model:
+  path: "yolo11n-pose.pt"
+  confidence: 0.35
+  image_size: 960
+  iou: 0.7
+
+tracking:
+  timeout: 5.0
+
+behavior:
+  smoothing_seconds: 0.5
+  walking_threshold: 0.15
+
+dwell:
+  missing_timeout: 1.0
+  loitering_threshold: 15.0
+
+trajectory:
+  max_points: 90
+  min_distance: 3.0
+  max_gap: 1.0
+
+visualization:
+  show_trajectory: true
+  show_movement_info: false
+  show_knee_angle: false
+
+output:
+  directory: "outputs"
+
+zones:
+  - name: "Zone A"
+    points:
+      - [846, 124]
+      - [965, 104]
+      - [1179, 468]
+      - [978, 511]
+    color: [0, 255, 0]
+
+  - name: "Zone B"
+    points:
+      - [495, 122]
+      - [686, 109]
+      - [725, 550]
+      - [435, 541]
+    color: [255, 100, 0]
+
+  - name: "Zone C"
+    points:
+      - [126, 186]
+      - [402, 142]
+      - [227, 548]
+      - [1, 521]
+    color: [255, 100, 50]

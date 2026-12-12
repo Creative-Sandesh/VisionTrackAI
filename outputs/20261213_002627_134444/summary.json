@@ -1,0 +1,15 @@
+{
+    "application": "VisionTrack AI",
+    "session_id": "20261213_002627_134444",
+    "status": "error",
+    "source_video": "C:\\Users\\PREDATOR\\Desktop\\Vision Track\\data\\CCTV_FOOTAGE.mp4",
+    "source_fps": 15.0,
+    "processed_frames": 924,
+    "video_duration_sec": 61.6,
+    "unique_tracking_ids": 10,
+    "total_events": 238,
+    "zone_events": 32,
+    "average_processing_fps": 28.31,
+    "recent_latency_ms": 35.36,
+    "frames_written": 0
+}

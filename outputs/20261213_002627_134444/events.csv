@@ -230,12 +230,10 @@ timestamp,timestamp_sec,event,track_id,zone,action,previous_action,dwell_time_se
 00:01:00.67,60.6667,zone_exit,22,Zone A,,,0.07,,,,,observed_exit
 00:01:00.80,60.8,behavior_change,22,,Standing,Walking,,0.7432,1115,238,152.08,
 00:01:01.27,61.2667,behavior_change,12,,Unknown,Walking,,0.4961,1149,208,340.24,
-00:01:01.67,61.6667,behavior_change,22,,Walking,Standing,,0.7832,1152,247,208.8,
-00:01:02.20,62.2,behavior_change,22,,Standing,Walking,,0.7983,1153,249,211.96,
-00:01:02.67,62.6667,zone_exit,9,Zone B,,,39.47,,,,,session_end
-00:01:02.67,62.6667,zone_exit,3,Zone A,,,57.47,,,,,session_end
-00:01:02.67,62.6667,track_ended,3,,Hand Raised,,,,,,1234.06,session_end
-00:01:02.67,62.6667,track_ended,9,,Standing,,,,,,1469.44,session_end
+00:01:01.53,61.5333,zone_exit,9,Zone B,,,38.33,,,,,session_end
+00:01:01.53,61.5333,zone_exit,3,Zone A,,,56.33,,,,,session_end
+00:01:01.53,61.5333,track_ended,3,,Hand Raised,,,,,,1230.89,session_end
+00:01:01.53,61.5333,track_ended,9,,Standing,,,,,,1469.44,session_end
 00:01:01.53,61.5333,track_ended,12,,Unknown,,,,,,353.78,session_end
-00:01:02.67,62.6667,track_ended,22,,Standing,,,,,,215.13,session_end
-00:01:02.67,62.6667,session_end,,,,,,,,,,stopped_by_user
+00:01:01.53,61.5333,track_ended,22,,Standing,,,,,,203.7,session_end
+00:01:01.53,61.5333,session_end,,,,,,,,,,error

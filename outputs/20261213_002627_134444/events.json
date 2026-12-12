@@ -3465,44 +3465,14 @@
     "reason": null
 },
 {
-    "timestamp": "00:01:01.67",
-    "timestamp_sec": 61.6667,
-    "event": "behavior_change",
-    "track_id": 22,
-    "zone": null,
-    "action": "Walking",
-    "previous_action": "Standing",
-    "dwell_time_sec": null,
-    "confidence": 0.7832,
-    "center_x": 1152,
-    "center_y": 247,
-    "distance_px": 208.8,
-    "reason": null
-},
-{
-    "timestamp": "00:01:02.20",
-    "timestamp_sec": 62.2,
-    "event": "behavior_change",
-    "track_id": 22,
-    "zone": null,
-    "action": "Standing",
-    "previous_action": "Walking",
-    "dwell_time_sec": null,
-    "confidence": 0.7983,
-    "center_x": 1153,
-    "center_y": 249,
-    "distance_px": 211.96,
-    "reason": null
-},
-{
-    "timestamp": "00:01:02.67",
-    "timestamp_sec": 62.6667,
+    "timestamp": "00:01:01.53",
+    "timestamp_sec": 61.5333,
     "event": "zone_exit",
     "track_id": 9,
     "zone": "Zone B",
     "action": null,
     "previous_action": null,
-    "dwell_time_sec": 39.47,
+    "dwell_time_sec": 38.33,
     "confidence": null,
     "center_x": null,
     "center_y": null,
@@ -3510,14 +3480,14 @@
     "reason": "session_end"
 },
 {
-    "timestamp": "00:01:02.67",
-    "timestamp_sec": 62.6667,
+    "timestamp": "00:01:01.53",
+    "timestamp_sec": 61.5333,
     "event": "zone_exit",
     "track_id": 3,
     "zone": "Zone A",
     "action": null,
     "previous_action": null,
-    "dwell_time_sec": 57.47,
+    "dwell_time_sec": 56.33,
     "confidence": null,
     "center_x": null,
     "center_y": null,
@@ -3525,8 +3495,8 @@
     "reason": "session_end"
 },
 {
-    "timestamp": "00:01:02.67",
-    "timestamp_sec": 62.6667,
+    "timestamp": "00:01:01.53",
+    "timestamp_sec": 61.5333,
     "event": "track_ended",
     "track_id": 3,
     "zone": null,
@@ -3536,12 +3506,12 @@
     "confidence": null,
     "center_x": null,
     "center_y": null,
-    "distance_px": 1234.06,
+    "distance_px": 1230.89,
     "reason": "session_end"
 },
 {
-    "timestamp": "00:01:02.67",
-    "timestamp_sec": 62.6667,
+    "timestamp": "00:01:01.53",
+    "timestamp_sec": 61.5333,
     "event": "track_ended",
     "track_id": 9,
     "zone": null,
@@ -3570,8 +3540,8 @@
     "reason": "session_end"
 },
 {
-    "timestamp": "00:01:02.67",
-    "timestamp_sec": 62.6667,
+    "timestamp": "00:01:01.53",
+    "timestamp_sec": 61.5333,
     "event": "track_ended",
     "track_id": 22,
     "zone": null,
@@ -3581,12 +3551,12 @@
     "confidence": null,
     "center_x": null,
     "center_y": null,
-    "distance_px": 215.13,
+    "distance_px": 203.7,
     "reason": "session_end"
 },
 {
-    "timestamp": "00:01:02.67",
-    "timestamp_sec": 62.6667,
+    "timestamp": "00:01:01.53",
+    "timestamp_sec": 61.5333,
     "event": "session_end",
     "track_id": null,
     "zone": null,
@@ -3597,6 +3567,6 @@
     "center_x": null,
     "center_y": null,
     "distance_px": null,
-    "reason": "stopped_by_user"
+    "reason": "error"
 }
 ]
