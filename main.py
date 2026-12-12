@@ -1,4 +1,3 @@
-
 import cv2
 import time
 import math
@@ -12,6 +11,26 @@ from src.zones import Zone
 from src.dwell import DwellTracker
 from src.behavior import BehaviorAnalyzer
 from src.trajectory import TrajectoryTracker
+from src.event_logger import EventLogger
+from src.event_state import EventState
+from src.video_writer import AnnotatedVideoWriter
+
+
+def export_zone_events(dwell_tracker, logger, state, cursor):
+    # Export each zone transition once.
+    for event in dwell_tracker.events[cursor:]:
+        track_id = event["track_id"]
+        zone = event["zone"]
+        kind = event["event"]
+        if kind == "exit":
+            state.reset_zone(track_id, zone)
+        logger.log(
+            event=f"zone_{kind}", timestamp=event["timestamp"],
+            track_id=track_id, zone=zone,
+            dwell_time_sec=event.get("dwell_time_sec"),
+            reason=event.get("reason")
+        )
+    return len(dwell_tracker.events)
 
 
 def main():
@@ -25,6 +44,8 @@ def main():
     SHOW_KNEE_ANGLE = False
     SHOW_TRAJECTORY = True
     SHOW_MOVEMENT_INFO = False
+    SAVE_VIDEO = True
+    TRACK_TIMEOUT = 5.0
 
     # Initialize application modules
     detector = PersonDetector()
@@ -95,6 +116,12 @@ def main():
         cap.release()
         raise RuntimeError("Invalid source video FPS")
 
+    event_logger = None
+    video_writer = None
+    event_state = EventState()
+    event_cursor = 0
+    video_timestamp = 0.0
+    status = "error"
     frame_index = 0
     unique_ids = set()
 
@@ -102,6 +129,13 @@ def main():
     print("VisionTrack AI started")
 
     try:
+        # Initialize session outputs.
+        event_logger = EventLogger(output_dir="outputs")
+        if SAVE_VIDEO:
+            video_writer = AnnotatedVideoWriter(
+                event_logger.output_dir / "annotated_video.mp4",
+                source_fps, FRAME_SIZE
+            )
 
         while True:
 
@@ -111,11 +145,11 @@ def main():
             success, frame = cap.read()
 
             if not success:
+                status = "completed"
                 break
 
             # Calculate video timestamp
             video_timestamp = frame_index / source_fps
-            frame_index += 1
 
             frame = cv2.resize(frame, FRAME_SIZE)
 
@@ -156,6 +190,24 @@ def main():
                 active_ids,
                 video_timestamp
             )
+
+            event_cursor = export_zone_events(
+                dwell_tracker, event_logger, event_state, event_cursor
+            )
+
+            # Log expired tracks before deleting their histories.
+            for expired_id in event_state.expired_tracks(
+                video_timestamp, timeout=TRACK_TIMEOUT
+            ):
+                event_logger.log(
+                    event="track_lost",
+                    timestamp=event_state.last_seen[expired_id],
+                    track_id=expired_id,
+                    action=event_state.previous_actions.get(expired_id),
+                    distance_px=trajectory_tracker.get_distance(expired_id),
+                    reason="inactivity_timeout"
+                )
+                event_state.remove(expired_id)
 
             behavior_analyzer.cleanup(video_timestamp)
 
@@ -352,6 +404,8 @@ def main():
                 # Initialize zone information
                 zone_labels = []
                 extended_dwell = False
+                current_zones = {}
+                pending_alerts = []
 
                 # Update zone membership and dwell time
                 if track_id is not None:
@@ -368,6 +422,7 @@ def main():
                         )
 
                         if not inside:
+                            event_state.reset_zone(track_id, zone.name)
                             continue
 
                         zone_counts[zone.name] += 1
@@ -378,6 +433,8 @@ def main():
                             zone.name,
                             video_timestamp
                         )
+
+                        current_zones[zone.name] = dwell_time
 
                         # Calculate continuous dwell
                         current_dwell = (
@@ -400,6 +457,43 @@ def main():
                             zone_labels.append(
                                 f"Extended: {current_dwell:.1f}s"
                             )
+
+                            if event_state.should_alert(
+                                track_id, zone.name, current_dwell,
+                                LOITERING_THRESHOLD
+                            ):
+                                pending_alerts.append((zone.name, current_dwell))
+
+                # Export zone transitions before behavior events.
+                event_cursor = export_zone_events(
+                    dwell_tracker, event_logger, event_state, event_cursor
+                )
+
+                if track_id is not None:
+                    is_new = event_state.observe(track_id, video_timestamp)
+                    changed, previous = event_state.action_changed(track_id, action)
+                    event_data = dict(
+                        timestamp=video_timestamp, track_id=track_id,
+                        action=action, confidence=confidence, center=center,
+                        distance_px=trajectory_tracker.get_distance(track_id)
+                    )
+                    if is_new:
+                        event_logger.log(event="track_started", **event_data)
+                    if changed:
+                        for zone_name in current_zones or [None]:
+                            event_logger.log(
+                                event="behavior_change", zone=zone_name,
+                                previous_action=previous,
+                                dwell_time_sec=current_zones.get(zone_name),
+                                **event_data
+                            )
+                    for zone_name, duration in pending_alerts:
+                        event_logger.log(
+                            event="extended_dwell", zone=zone_name,
+                            dwell_time_sec=current_zones[zone_name],
+                            reason=f"continuous_dwell={duration:.2f}s",
+                            **event_data
+                        )
 
                 # Display zone analytics
                 if zone_labels:
@@ -494,6 +588,12 @@ def main():
                 font_scale=0.8
             )
 
+            # Save fully annotated frame.
+            if video_writer is not None:
+                video_writer.write(frame)
+
+            frame_index += 1
+
             # Display annotated video
             cv2.imshow("VisionTrack AI", frame)
 
@@ -501,6 +601,7 @@ def main():
             key = cv2.waitKey(1) & 0xFF
 
             if key == ord("q"):
+                status = "stopped_by_user"
                 break
 
             elif key == ord("t"):
@@ -520,6 +621,49 @@ def main():
 
         # Finalize active zone visits
         dwell_tracker.finalize()
+
+        # Release the video writer even if processing failed.
+        try:
+            if video_writer is not None:
+                video_writer.close()
+        finally:
+            if event_logger is not None:
+                try:
+                    event_cursor = export_zone_events(
+                        dwell_tracker, event_logger, event_state, event_cursor
+                    )
+                    # Preserve remaining track distances at session end.
+                    for track_id in event_state.last_seen:
+                        event_logger.log(
+                            event="track_ended",
+                            timestamp=event_state.last_seen[track_id],
+                            track_id=track_id,
+                            action=event_state.previous_actions.get(track_id),
+                            distance_px=trajectory_tracker.get_distance(track_id),
+                            reason="session_end"
+                        )
+                    event_logger.log(
+                        event="session_end", timestamp=video_timestamp,
+                        reason=status
+                    )
+                    event_logger.save_summary({
+                        "application": "VisionTrack AI",
+                        "session_id": event_logger.session_id,
+                        "status": status,
+                        "source_video": video_path,
+                        "source_fps": float(source_fps),
+                        "processed_frames": frame_index,
+                        "video_duration_sec": round(frame_index / source_fps, 2),
+                        "unique_tracking_ids": len(unique_ids),
+                        "total_events": event_logger.event_count,
+                        "zone_events": len(dwell_tracker.events),
+                        "average_processing_fps": round(monitor.average_fps, 2),
+                        "recent_latency_ms": round(monitor.latency, 2),
+                        "frames_written": video_writer.frames_written if video_writer else 0
+                    })
+                finally:
+                    event_logger.close()
+                print(f"\nOutput directory: {event_logger.output_dir}")
 
         # Print zone analytics
         print("\n===== Zone Analytics =====")
