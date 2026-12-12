@@ -3,7 +3,6 @@ import torch
 from ultralytics import YOLO
 
 
-
 def main():
     model = YOLO("yolo11n-pose.pt")
 
@@ -15,14 +14,14 @@ def main():
 
     if not success:
         raise RuntimeError("Unable to read video")
-    frame1 = cv2.resize(frame,(1280,720))
+    frame1 = cv2.resize(frame, (1280, 720))
     results = model.predict(
         source=frame1,
         device=0 if torch.cuda.is_available() else "cpu",
         conf=0.35,
         imgsz=960,
         quantize=16 if torch.cuda.is_available() else 32,
-        verbose=False
+        verbose=False,
     )
 
     result = results[0]
@@ -33,22 +32,16 @@ def main():
         print("Keypoint shape:", result.keypoints.data.shape)
 
     if result.keypoints is not None:
-
         poses = result.keypoints.data.cpu().numpy()
 
         for person_index, person in enumerate(poses):
-
             print(f"\nPerson {person_index + 1}")
 
             for joint_index, joint in enumerate(person):
-
                 x, y, confidence = joint
 
                 print(
-                    f"Joint {joint_index}: "
-                    f"X={x:.1f}, "
-                    f"Y={y:.1f}, "
-                    f"Conf={confidence:.2f}"
+                    f"Joint {joint_index}: X={x:.1f}, Y={y:.1f}, Conf={confidence:.2f}"
                 )
     annotated_frame = result.plot()
 

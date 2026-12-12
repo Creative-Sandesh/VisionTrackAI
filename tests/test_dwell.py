@@ -11,9 +11,7 @@ def test_single_visit():
 
     tracker.update(1, "Zone A", False, 15.0)
 
-    assert tracker.get_dwell(
-        1, "Zone A", 20.0
-    ) == pytest.approx(10.0)
+    assert tracker.get_dwell(1, "Zone A", 20.0) == pytest.approx(10.0)
 
 
 def test_multiple_visits():
@@ -26,16 +24,12 @@ def test_multiple_visits():
     tracker.update(1, "Zone A", True, 20.0)
     tracker.update(1, "Zone A", False, 28.0)
 
-    assert tracker.get_dwell(
-        1, "Zone A", 30.0
-    ) == pytest.approx(18.0)
+    assert tracker.get_dwell(1, "Zone A", 30.0) == pytest.approx(18.0)
 
 
 def test_temporary_occlusion():
 
-    tracker = DwellTracker(
-        missing_timeout=1.0
-    )
+    tracker = DwellTracker(missing_timeout=1.0)
 
     tracker.update(1, "Zone A", True, 5.0)
 
@@ -46,9 +40,7 @@ def test_temporary_occlusion():
 
 def test_lost_track():
 
-    tracker = DwellTracker(
-        missing_timeout=1.0
-    )
+    tracker = DwellTracker(missing_timeout=1.0)
 
     tracker.update(1, "Zone A", True, 5.0)
     tracker.update(1, "Zone A", True, 8.0)
@@ -57,9 +49,7 @@ def test_lost_track():
 
     assert (1, "Zone A") not in tracker.active_visits
 
-    assert tracker.get_dwell(
-        1, "Zone A", 10.0
-    ) == pytest.approx(3.0)
+    assert tracker.get_dwell(1, "Zone A", 10.0) == pytest.approx(3.0)
 
 
 def test_no_duplicate_entry():

@@ -1,28 +1,14 @@
+from collections import Counter, defaultdict, deque
 
-from collections import defaultdict, deque, Counter
-
+from src.actions import is_hand_raised, is_reaching, is_sitting, is_standing
 from src.motion import MotionAnalyzer
-
-from src.actions import (
-    is_hand_raised,
-    is_sitting,
-    is_standing,
-    is_reaching
-)
 
 
 class BehaviorAnalyzer:
-
-    def __init__(
-        self,
-        smoothing_seconds=0.5,
-        walking_threshold=0.15
-    ):
+    def __init__(self, smoothing_seconds=0.5, walking_threshold=0.15):
 
         # Initialize motion analyzer
-        self.motion = MotionAnalyzer(
-            walking_threshold=walking_threshold
-        )
+        self.motion = MotionAnalyzer(walking_threshold=walking_threshold)
 
         self.smoothing_seconds = smoothing_seconds
 
@@ -36,7 +22,6 @@ class BehaviorAnalyzer:
 
         # Recognize upper-body actions
         if keypoints is not None:
-
             if is_hand_raised(keypoints) is True:
                 return "Hand Raised"
 
@@ -49,14 +34,10 @@ class BehaviorAnalyzer:
 
         # Recognize body posture
         if keypoints is not None:
-
             if is_sitting(keypoints) is True:
                 return "Sitting"
 
-            if (
-                movement == "Stationary"
-                and is_standing(keypoints) is True
-            ):
+            if movement == "Stationary" and is_standing(keypoints) is True:
                 return "Standing"
 
         # Handle stationary people with uncertain posture
@@ -73,7 +54,6 @@ class BehaviorAnalyzer:
 
         # Reset history after an observation gap
         if history:
-
             gap = timestamp - history[-1][0]
 
             if gap > self.smoothing_seconds:
@@ -83,73 +63,39 @@ class BehaviorAnalyzer:
         history.append((timestamp, action))
 
         # Remove expired predictions
-        while (
-            history
-            and timestamp - history[0][0]
-            > self.smoothing_seconds
-        ):
+        while history and timestamp - history[0][0] > self.smoothing_seconds:
             history.popleft()
 
         # Extract recent behavior labels
-        actions = [
-            item[1]
-            for item in history
-        ]
+        actions = [item[1] for item in history]
 
         # Apply majority voting
         counts = Counter(actions)
 
         return counts.most_common(1)[0][0]
 
-    def update(
-        self,
-        track_id,
-        bbox,
-        keypoints,
-        timestamp
-    ):
+    def update(self, track_id, bbox, keypoints, timestamp):
 
         # Ignore detections without tracking IDs
         if track_id is None:
             return "Unknown"
 
         # Update movement history
-        self.motion.update(
-            track_id,
-            bbox,
-            timestamp
-        )
+        self.motion.update(track_id, bbox, timestamp)
 
         # Classify current behavior
-        raw_action = self.classify_raw(
-            track_id,
-            keypoints
-        )
+        raw_action = self.classify_raw(track_id, keypoints)
 
         # Stabilize behavior predictions
-        stable_action = self.smooth(
-            track_id,
-            raw_action,
-            timestamp
-        )
+        stable_action = self.smooth(track_id, raw_action, timestamp)
 
         return stable_action
 
     def cleanup(self, timestamp, timeout=5.0):
 
         # Remove expired tracking histories
-        for track_id, history in list(
-            self.history.items()
-        ):
-
-            if (
-                not history
-                or timestamp - history[-1][0] > timeout
-            ):
-
+        for track_id, history in list(self.history.items()):
+            if not history or timestamp - history[-1][0] > timeout:
                 self.history.pop(track_id, None)
 
-                self.motion.history.pop(
-                    track_id,
-                    None
-                )
+                self.motion.history.pop(track_id, None)
