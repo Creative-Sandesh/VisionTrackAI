@@ -2,54 +2,61 @@ import cv2
 import torch
 from ultralytics import YOLO
 
-model = YOLO("yolo11n-pose.pt")
 
-cap = cv2.VideoCapture("data/CCTV_FOOTAGE.mp4")
 
-success, frame = cap.read()
+def main():
+    model = YOLO("yolo11n-pose.pt")
 
-cap.release()
+    cap = cv2.VideoCapture("data/CCTV_FOOTAGE.mp4")
 
-if not success:
-    raise RuntimeError("Unable to read video")
-frame1 = cv2.resize(frame,(1280,720))
-results = model.predict(
-    source=frame1,
-    device=0 if torch.cuda.is_available() else "cpu",
-    conf=0.35,
-    imgsz=960,
-    quantize=16 if torch.cuda.is_available() else 32,
-    verbose=False
-)
+    success, frame = cap.read()
 
-result = results[0]
+    cap.release()
 
-print("Detected people:", len(result.boxes))
+    if not success:
+        raise RuntimeError("Unable to read video")
+    frame1 = cv2.resize(frame,(1280,720))
+    results = model.predict(
+        source=frame1,
+        device=0 if torch.cuda.is_available() else "cpu",
+        conf=0.35,
+        imgsz=960,
+        quantize=16 if torch.cuda.is_available() else 32,
+        verbose=False
+    )
 
-if result.keypoints is not None:
-    print("Keypoint shape:", result.keypoints.data.shape)
+    result = results[0]
 
-if result.keypoints is not None:
+    print("Detected people:", len(result.boxes))
 
-    poses = result.keypoints.data.cpu().numpy()
+    if result.keypoints is not None:
+        print("Keypoint shape:", result.keypoints.data.shape)
 
-    for person_index, person in enumerate(poses):
+    if result.keypoints is not None:
 
-        print(f"\nPerson {person_index + 1}")
+        poses = result.keypoints.data.cpu().numpy()
 
-        for joint_index, joint in enumerate(person):
+        for person_index, person in enumerate(poses):
 
-            x, y, confidence = joint
+            print(f"\nPerson {person_index + 1}")
 
-            print(
-                f"Joint {joint_index}: "
-                f"X={x:.1f}, "
-                f"Y={y:.1f}, "
-                f"Conf={confidence:.2f}"
-            )
-annotated_frame = result.plot()
+            for joint_index, joint in enumerate(person):
 
-cv2.imshow("VisionTrack AI - Pose Test", annotated_frame)
+                x, y, confidence = joint
 
-cv2.waitKey(0)
-cv2.destroyAllWindows()
+                print(
+                    f"Joint {joint_index}: "
+                    f"X={x:.1f}, "
+                    f"Y={y:.1f}, "
+                    f"Conf={confidence:.2f}"
+                )
+    annotated_frame = result.plot()
+
+    cv2.imshow("VisionTrack AI - Pose Test", annotated_frame)
+
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()

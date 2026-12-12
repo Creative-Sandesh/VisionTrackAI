@@ -64,3 +64,7 @@ zones:
       - [227, 548]
       - [1, 521]
     color: [255, 100, 50]
+
+logging:
+  level: "INFO"
+  directory: "logs"

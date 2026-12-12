@@ -16,6 +16,9 @@ from src.event_state import EventState
 from src.video_writer import AnnotatedVideoWriter
 
 from src.config import AppConfig
+from src.logger import setup_logger
+from src.resources import ResourceManager
+from src.shutdown import ShutdownHandler
 
 def export_zone_events(dwell_tracker, logger, state, cursor):
     # Export each zone transition once.
@@ -35,6 +38,11 @@ def export_zone_events(dwell_tracker, logger, state, cursor):
 
 
 def run_pipeline(config: AppConfig):
+
+    logger = setup_logger(
+        log_dir=config.resolve_path(config.get("logging", "directory", "logs")),
+        level=config.get("logging", "level", "INFO")
+    )
 
     # Load application settings
     video_path = str(config.video_path)
@@ -72,6 +80,7 @@ def run_pipeline(config: AppConfig):
     APP_NAME = config.get(
         "application", "name"
     )
+
 
 
     # Initialize application modules
@@ -136,17 +145,22 @@ def run_pipeline(config: AppConfig):
 
     if not cap.isOpened():
         cap.release()
-        raise RuntimeError("Unable to open video")
+        logger.error("Unable to open video: %s", video_path)
+        raise RuntimeError(f"Unable to open video: {video_path}")
 
     # Validate source FPS
     source_fps = cap.get(cv2.CAP_PROP_FPS)
 
     if not math.isfinite(source_fps) or source_fps <= 0:
         cap.release()
+        logger.error("Invalid source video FPS: %s", source_fps)
         raise RuntimeError("Invalid source video FPS")
 
     event_logger = None
     video_writer = None
+    resources = ResourceManager(logger)
+    resources.register("video_capture", cap.release)
+    shutdown = ShutdownHandler()
     event_state = EventState()
     event_cursor = 0
     video_timestamp = 0.0
@@ -154,16 +168,34 @@ def run_pipeline(config: AppConfig):
     frame_index = 0
     unique_ids = set()
 
-    print(f"Source FPS: {source_fps:.2f}")
-    print("VisionTrack AI started")
+    logger.info("VisionTrack AI started")
+
+    logger.info("Source FPS: %.2f", source_fps)
+
+    logger.info("Processing pipeline initialized")
 
     try:
+        shutdown.register()
+
         # Initialize session outputs.
         event_logger = EventLogger(
             output_dir=config.output_dir
         )
 
+        if SAVE_VIDEO:
+            video_writer = AnnotatedVideoWriter(
+                event_logger.output_dir / "annotated_video.mp4",
+                source_fps,
+                FRAME_SIZE
+            )
+            resources.register("annotated_video_writer", video_writer.close)
+
         while True:
+
+            if shutdown.stop_requested:
+                status = "interrupted"
+                logger.info("Shutdown requested")
+                break
 
             start_time = time.perf_counter()
 
@@ -631,6 +663,7 @@ def run_pipeline(config: AppConfig):
                 key = cv2.waitKey(1) & 0xFF
 
                 if key == ord("q"):
+                    status = "stopped_by_user"
                     break
 
                 elif key == ord("t"):
@@ -643,58 +676,63 @@ def run_pipeline(config: AppConfig):
                     SHOW_KNEE_ANGLE = not SHOW_KNEE_ANGLE
 
 
+    except KeyboardInterrupt:
+        status = "interrupted"
+        logger.info("Processing interrupted")
+        raise
+
+    except Exception:
+        logger.exception("Processing pipeline failed")
+        raise
+
     finally:
 
         # Release application resources
-        cap.release()
+        shutdown.restore()
+        resources.close()
         if SHOW_DISPLAY: 
             cv2.destroyAllWindows()
 
         # Finalize active zone visits
         dwell_tracker.finalize()
 
-        # Release the video writer even if processing failed.
-        try:
-            if video_writer is not None:
-                video_writer.close()
-        finally:
-            if event_logger is not None:
-                try:
-                    event_cursor = export_zone_events(
-                        dwell_tracker, event_logger, event_state, event_cursor
-                    )
-                    # Preserve remaining track distances at session end.
-                    for track_id in event_state.last_seen:
-                        event_logger.log(
-                            event="track_ended",
-                            timestamp=event_state.last_seen[track_id],
-                            track_id=track_id,
-                            action=event_state.previous_actions.get(track_id),
-                            distance_px=trajectory_tracker.get_distance(track_id),
-                            reason="session_end"
-                        )
+        if event_logger is not None:
+            try:
+                event_cursor = export_zone_events(
+                    dwell_tracker, event_logger, event_state, event_cursor
+                )
+                # Preserve remaining track distances at session end.
+                for track_id in event_state.last_seen:
                     event_logger.log(
-                        event="session_end", timestamp=video_timestamp,
-                        reason=status
+                        event="track_ended",
+                        timestamp=event_state.last_seen[track_id],
+                        track_id=track_id,
+                        action=event_state.previous_actions.get(track_id),
+                        distance_px=trajectory_tracker.get_distance(track_id),
+                        reason="session_end"
                     )
-                    event_logger.save_summary({
-                        "application": "VisionTrack AI",
-                        "session_id": event_logger.session_id,
-                        "status": status,
-                        "source_video": video_path,
-                        "source_fps": float(source_fps),
-                        "processed_frames": frame_index,
-                        "video_duration_sec": round(frame_index / source_fps, 2),
-                        "unique_tracking_ids": len(unique_ids),
-                        "total_events": event_logger.event_count,
-                        "zone_events": len(dwell_tracker.events),
-                        "average_processing_fps": round(monitor.average_fps, 2),
-                        "recent_latency_ms": round(monitor.latency, 2),
-                        "frames_written": video_writer.frames_written if video_writer else 0
-                    })
-                finally:
-                    event_logger.close()
-                print(f"\nOutput directory: {event_logger.output_dir}")
+                event_logger.log(
+                    event="session_end", timestamp=video_timestamp,
+                    reason=status
+                )
+                event_logger.save_summary({
+                    "application": "VisionTrack AI",
+                    "session_id": event_logger.session_id,
+                    "status": status,
+                    "source_video": video_path,
+                    "source_fps": float(source_fps),
+                    "processed_frames": frame_index,
+                    "video_duration_sec": round(frame_index / source_fps, 2),
+                    "unique_tracking_ids": len(unique_ids),
+                    "total_events": event_logger.event_count,
+                    "zone_events": len(dwell_tracker.events),
+                    "average_processing_fps": round(monitor.average_fps, 2),
+                    "recent_latency_ms": round(monitor.latency, 2),
+                    "frames_written": video_writer.frames_written if video_writer else 0
+                })
+            finally:
+                event_logger.close()
+            print(f"\nOutput directory: {event_logger.output_dir}")
 
         # Print zone analytics
         print("\n===== Zone Analytics =====")
@@ -745,6 +783,3 @@ def run_pipeline(config: AppConfig):
         print(f"Recent latency: {monitor.latency:.2f} ms")
 
         print("\nVisionTrack AI stopped")
-
-
-

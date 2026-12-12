@@ -1,5 +1,7 @@
 
 import argparse
+import sys
+import logging
 
 from src.config import AppConfig
 from src.pipeline import run_pipeline
@@ -100,4 +102,16 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+
+    try:
+        main()
+
+    except KeyboardInterrupt:
+        print("\nVisionTrack AI interrupted")
+        sys.exit(130)
+
+    except Exception:
+        logging.getLogger("visiontrack").exception(
+            "VisionTrack AI failed"
+        )
+        sys.exit(1)

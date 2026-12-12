@@ -8,7 +8,12 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "numpy",
     "opencv-python",
+    "PyYAML",
     "torch",
     "ultralytics",
 ]
+
+[dependency-groups]
+dev = ["pytest"]
