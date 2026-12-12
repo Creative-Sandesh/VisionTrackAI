@@ -160,3 +160,22 @@ class DwellTracker:
                 visit["last_seen"],
                 reason="session_end"
             )
+
+    def get_current_dwell(
+        self,
+        track_id,
+        zone_name,
+        timestamp
+    ):
+
+        key = (track_id, zone_name)
+
+        visit = self.active_visits.get(key)
+
+        if visit is None:
+            return 0.0
+
+        return max(
+            0.0,
+            timestamp - visit["entry_time"]
+        )

@@ -1,90 +1,127 @@
+
 import cv2
 import time
+import math
 
 from src.detection import PersonDetector
 from src.visualization import draw_label, get_track_color
 from src.metrics import PerformanceMonitor
 from src.pose import draw_keypoints, draw_skeleton
-from src.actions import classify_action, calculate_angle
+from src.actions import calculate_angle
 from src.zones import Zone
 from src.dwell import DwellTracker
+from src.behavior import BehaviorAnalyzer
+
 
 def main():
+
+    # Application configuration
     video_path = "data/CCTV_FOOTAGE.mp4"
+    FRAME_SIZE = (1280, 720)
+    LOITERING_THRESHOLD = 15.0
+    SHOW_KNEE_ANGLE = False
+
+    # Initialize application modules
     detector = PersonDetector()
-    
+
     monitor = PerformanceMonitor()
+
+    behavior_analyzer = BehaviorAnalyzer(
+        smoothing_seconds=0.5,
+        walking_threshold=0.15
+    )
+
     dwell_tracker = DwellTracker(
         missing_timeout=1.0
     )
 
+    # Define virtual zones
     zones = [
-
         Zone(
             name="Zone A",
-            points=[(846, 124), (965, 104), (1179, 468), (978, 511)],
+            points=[
+                (846, 124),
+                (965, 104),
+                (1179, 468),
+                (978, 511)
+            ],
             color=(0, 255, 0)
         ),
 
         Zone(
             name="Zone B",
-            points=[(495, 122), (686, 109), (725, 550), (435, 541)],
+            points=[
+                (495, 122),
+                (686, 109),
+                (725, 550),
+                (435, 541)
+            ],
             color=(255, 100, 0)
         ),
+
         Zone(
-                    name="Zone C",
-                    points=[(126, 186), (402, 142), (227, 548), (1, 521)],
-                    color=(255, 100, 0)
-                )
+            name="Zone C",
+            points=[
+                (126, 186),
+                (402, 142),
+                (227, 548),
+                (1, 521)
+            ],
+            color=(255, 100, 50)
+        )
     ]
-        
+
+    # Initialize video capture
     cap = cv2.VideoCapture(video_path)
 
-    source_fps = cap.get(cv2.CAP_PROP_FPS)
-
-    if source_fps <= 0:
-        raise RuntimeError("Invalid source video FPS")
-
-    frame_index = 0
-    
-    unique_ids = set()
     if not cap.isOpened():
-        raise RuntimeError("Unable to open video") 
+        cap.release()
+        raise RuntimeError("Unable to open video")
+
+    # Read original video FPS
     source_fps = cap.get(cv2.CAP_PROP_FPS)
 
-    if source_fps <= 0:
+    if not math.isfinite(source_fps) or source_fps <= 0:
         cap.release()
         raise RuntimeError("Invalid source video FPS")
 
     frame_index = 0
-    
-    
+    unique_ids = set()
+
+    print(f"Source FPS: {source_fps:.2f}")
+    print("VisionTrack AI started")
+
     try:
+
         while True:
-            
+
             start_time = time.perf_counter()
+
+            # Read the next frame
             success, frame = cap.read()
+
             if not success:
                 break
+
+            # Calculate source video timestamp
             video_timestamp = frame_index / source_fps
-            frame_index += 1    
-            frame = cv2.resize(frame, (1280, 720))
-            
-            
+            frame_index += 1
+
+            frame = cv2.resize(frame, FRAME_SIZE)
+
+            # Run pose estimation and tracking
             result = detector.track(frame)
-            for zone in zones:
-                zone.draw(frame)
-            
-            zone_counts = {
-                zone.name:0
-                for zone in zones
-            }
-            
-            
-            #transfering detection data once per frame
+
+            # Transfer detection data to CPU
             boxes = result.boxes.xyxy.cpu().numpy()
-            confidences = result.boxes.conf.cpu().numpy()
+
+            confidences = (
+                result.boxes.conf.cpu().numpy()
+            )
+
+            # Extract persistent tracking IDs
             if result.boxes.id is not None:
+
                 track_ids = (
                     result.boxes.id
                     .int()
@@ -94,49 +131,81 @@ def main():
 
             else:
                 track_ids = [None] * len(boxes)
+
             person_count = len(boxes)
-            
-            #ai inference
-            
+
+            # Extract human pose keypoints
             poses = None
+
             if result.keypoints is not None:
-                poses = result.keypoints.data.cpu().numpy()
-            
-            if poses is not None:
-                for bbox, person in zip(boxes,poses):
-                    x1,y1,x2,y2 = map(int, bbox)
+                poses = (
+                    result.keypoints.data.cpu().numpy()
+                )
 
-                    draw_skeleton(frame, person)
+            # Update tracking statistics
+            active_ids = {
+                track_id
+                for track_id in track_ids
+                if track_id is not None
+            }
 
-                    draw_keypoints(frame, person)
-
-                    action = classify_action(person)
-
-                    draw_label(frame,action,(x1,y2 +25), background=(30,30,30), text_color=(0,255,255))
-
-                    left_hip = person[11]
-                    left_knee = person[13]
-                    left_ankle = person[15]
-
-                    if min(left_hip[2],left_knee[2],left_ankle[2]) >= 0.5:
-                        angle = calculate_angle(
-                            left_hip, left_knee,left_ankle
-                        )
-                        if angle is not None:
-                            draw_label(frame,f"{angle:.1f} deg", (int(left_knee[0]),int(left_knee[1])), background=(30,30,30), text_color=(0,255,255),font_scale=0.5)
-                            
-            
-
-
-            active_ids = {track_id for track_id in track_ids if track_id is not None}
             unique_ids.update(active_ids)
 
-            #draw detection information
-            for bbox, confidence, track_id in zip(boxes, confidences, track_ids):
-                
+            # Expire missing zone visits
+            dwell_tracker.handle_missing(
+                active_ids,
+                video_timestamp
+            )
+
+            # Initialize zone occupancy
+            zone_counts = {
+                zone.name: 0
+                for zone in zones
+            }
+
+            # Draw virtual zones after inference
+            for zone in zones:
+                zone.draw(frame)
+
+            # Process each detected person
+            for index, (
+                bbox,
+                confidence,
+                track_id
+            ) in enumerate(
+                zip(boxes, confidences, track_ids)
+            ):
+
+                x1, y1, x2, y2 = map(int, bbox)
+
                 color = get_track_color(track_id)
-                x1,y1,x2,y2 = map(int,bbox)
-                
+
+                # Calculate reference points
+                cx = (x1 + x2) // 2
+                cy = (y1 + y2) // 2
+
+                center = (cx, cy)
+                foot_point = (cx, y2)
+
+                # Retrieve corresponding pose
+                person = None
+
+                if poses is not None and index < len(poses):
+                    person = poses[index]
+
+                # Recognize human behavior
+                action = "Unknown"
+
+                if track_id is not None:
+
+                    action = behavior_analyzer.update(
+                        track_id=track_id,
+                        bbox=bbox,
+                        keypoints=person,
+                        timestamp=video_timestamp
+                    )
+
+                # Draw person bounding box
                 cv2.rectangle(
                     frame,
                     (x1, y1),
@@ -144,41 +213,102 @@ def main():
                     color,
                     2
                 )
+
+                # Prepare tracking label
                 if track_id is not None:
 
-                    label = f"ID: {track_id} | Conf: {confidence:.2f}"
+                    label = (
+                        f"ID: {track_id} | "
+                        f"Conf: {confidence:.2f}"
+                    )
 
                 else:
 
-                    label = f"Untracked | Conf: {confidence:.2f}"
-                
-                
-                draw_label(frame,label,(x1,y1-5),background=color,text_color=(0,0,0))
-                
-                # Center point
-                cx = (x1 + x2) // 2
-                cy = (y1 + y2) // 2
+                    label = (
+                        f"Untracked | "
+                        f"Conf: {confidence:.2f}"
+                    )
 
+                draw_label(
+                    frame,
+                    label,
+                    (x1, y1 - 5),
+                    background=color,
+                    text_color=(0, 0, 0)
+                )
+
+                # Draw human skeleton
+                if person is not None:
+
+                    draw_skeleton(frame, person)
+
+                    draw_keypoints(frame, person)
+
+                    # Optional knee angle visualization
+                    if SHOW_KNEE_ANGLE:
+
+                        left_hip = person[11]
+                        left_knee = person[13]
+                        left_ankle = person[15]
+
+                        if min(
+                            left_hip[2],
+                            left_knee[2],
+                            left_ankle[2]
+                        ) >= 0.5:
+
+                            angle = calculate_angle(
+                                left_hip,
+                                left_knee,
+                                left_ankle
+                            )
+
+                            if angle is not None:
+
+                                draw_label(
+                                    frame,
+                                    f"{angle:.1f} deg",
+                                    (
+                                        int(left_knee[0]),
+                                        int(left_knee[1])
+                                    ),
+                                    background=(30, 30, 30),
+                                    text_color=(0, 255, 255),
+                                    font_scale=0.5
+                                )
+
+                # Draw center and foot points
                 cv2.circle(
                     frame,
-                    (cx, cy),
+                    center,
                     4,
                     (255, 0, 0),
                     -1
                 )
-                # Foot point
+
                 cv2.circle(
                     frame,
-                    (cx, y2),
+                    foot_point,
                     4,
                     (0, 0, 255),
                     -1
                 )
-                foot_point = (cx, y2)
 
+                # Display recognized behavior
+                draw_label(
+                    frame,
+                    f"Action: {action}",
+                    (x1, y2 + 25),
+                    background=(30, 30, 30),
+                    text_color=(0, 255, 255)
+                )
+
+                # Initialize zone information
+                zone_labels = []
+                extended_dwell = False
+
+                # Update zone membership
                 if track_id is not None:
-
-                    zone_labels = []
 
                     for zone in zones:
 
@@ -191,63 +321,75 @@ def main():
                             video_timestamp
                         )
 
-                        if inside:
+                        if not inside:
+                            continue
 
-                            zone_counts[zone.name] += 1
+                        # Update zone occupancy
+                        zone_counts[zone.name] += 1
 
-                            dwell_time = dwell_tracker.get_dwell(
+                        # Calculate cumulative dwell time
+                        dwell_time = dwell_tracker.get_dwell(
+                            track_id,
+                            zone.name,
+                            video_timestamp
+                        )
+
+                        # Calculate continuous visit duration
+                        current_dwell = (
+                            dwell_tracker.get_current_dwell(
                                 track_id,
                                 zone.name,
                                 video_timestamp
                             )
+                        )
+
+                        zone_labels.append(
+                            f"{zone.name}: {dwell_time:.1f}s"
+                        )
+
+                        # Check extended dwell threshold
+                        if current_dwell >= LOITERING_THRESHOLD:
+
+                            extended_dwell = True
 
                             zone_labels.append(
-                                f"{zone.name}: {dwell_time:.1f}s"
+                                f"Extended: {current_dwell:.1f}s"
                             )
 
-                    if zone_labels:
+                # Display zone and dwell information
+                if zone_labels:
 
-                        draw_label(
-                            frame,
-                            " | ".join(zone_labels),
-                            (x1, y2 + 50),
-                            background=(30, 30, 30),
-                            text_color=(255, 255, 255)
-                        )
-                
-                
-            draw_label(frame, f"Tracked: {len(active_ids)}", (20, 140), background=(30, 30, 30))
-            draw_label(frame, f"Unique IDs: {len(unique_ids)}", (20, 175), background=(30, 30, 30))
+                    draw_label(
+                        frame,
+                        " | ".join(zone_labels),
+                        (x1, y2 + 50),
+                        background=(
+                            (0, 100, 180)
+                            if extended_dwell
+                            else (30, 30, 30)
+                        ),
+                        text_color=(255, 255, 255)
+                    )
 
-            elapsed = time.perf_counter() - start_time
-            monitor.update(elapsed)
-            dwell_tracker.handle_missing(
-                active_ids,
-                video_timestamp
-            )
-            # Information overlay runs once for every frame, including empty frames.
+            # Remove expired behavior histories
+            behavior_analyzer.cleanup(video_timestamp)
+
+            # Display tracking statistics
             draw_label(
                 frame,
-                f"FPS: {monitor.fps:.1f}",
-                (20, 35),
-                background=(30, 30, 30),
-                text_color=(0, 255, 255),
-                font_scale=0.8
+                f"Tracked: {len(active_ids)}",
+                (20, 140),
+                background=(30, 30, 30)
             )
+
             draw_label(
                 frame,
-                f"People: {person_count}",
-                (20, 70),
-                background=(30, 30, 30),
-                font_scale=0.8
+                f"Unique IDs: {len(unique_ids)}",
+                (20, 175),
+                background=(30, 30, 30)
             )
-            draw_label(
-                frame,
-                f"Latency: {monitor.latency:.1f} ms",
-                (20, 105),
-                background=(30, 30, 30),
-                font_scale=0.8
-            )
+
+            # Display zone occupancy
             for index, zone in enumerate(zones):
 
                 draw_label(
@@ -257,26 +399,70 @@ def main():
                     background=(30, 30, 30),
                     text_color=zone.color
                 )
+
+            # Display source video time
             draw_label(
                 frame,
                 f"Video Time: {video_timestamp:.2f}s",
-                (20, 280),
+                (20, 210 + len(zones) * 35),
                 background=(30, 30, 30)
             )
-            cv2.imshow("VisionTrack AI", frame)
-            if cv2.waitKey(1) & 0xff == ord("q"):
-                break
-            
 
-    finally:    
+            # Update processing performance
+            elapsed = time.perf_counter() - start_time
+
+            monitor.update(elapsed)
+
+            # Display FPS
+            draw_label(
+                frame,
+                f"FPS: {monitor.fps:.1f}",
+                (20, 35),
+                background=(30, 30, 30),
+                text_color=(0, 255, 255),
+                font_scale=0.8
+            )
+
+            # Display current person count
+            draw_label(
+                frame,
+                f"People: {person_count}",
+                (20, 70),
+                background=(30, 30, 30),
+                font_scale=0.8
+            )
+
+            # Display processing latency
+            draw_label(
+                frame,
+                f"Latency: {monitor.latency:.1f} ms",
+                (20, 105),
+                background=(30, 30, 30),
+                font_scale=0.8
+            )
+
+            # Display annotated video
+            cv2.imshow("VisionTrack AI", frame)
+
+            # Press Q to exit
+            if cv2.waitKey(1) & 0xFF == ord("q"):
+                break
+
+    finally:
+
+        # Release application resources
         cap.release()
-        cv2. destroyAllWindows()
-        
+        cv2.destroyAllWindows()
+
+        # Finalize active zone visits
         dwell_tracker.finalize()
 
+        # Print zone analytics summary
         print("\n===== Zone Analytics =====")
 
-        for key, duration in dwell_tracker.total_dwell.items():
+        for key, duration in sorted(
+            dwell_tracker.total_dwell.items()
+        ):
 
             track_id, zone_name = key
 
@@ -285,7 +471,15 @@ def main():
                 f"{zone_name} | "
                 f"Dwell: {duration:.2f}s"
             )
-            
+
+        # Print tracking summary
+        print("\n===== Tracking Summary =====")
+
+        print("Unique tracking IDs:", len(unique_ids))
+
+        print("Zone events:", len(dwell_tracker.events))
+
+        # Print performance summary
         print("\n===== Performance Summary =====")
 
         print("Total frames:", monitor.total_frames)
@@ -295,6 +489,9 @@ def main():
         print(f"Average FPS: {monitor.average_fps:.2f}")
 
         print(f"Recent latency: {monitor.latency:.2f} ms")
-    
+
+        print("\nVisionTrack AI stopped")
+
+
 if __name__ == "__main__":
     main()

@@ -1,44 +1,35 @@
 import numpy as np
 
 
-def is_hand_raised(
-    keypoints: np.ndarray,
-    threshold: float = 0.5
-):
+def is_hand_raised(keypoints, threshold=0.5):
 
-    left_shoulder = keypoints[5]
-    right_shoulder = keypoints[6]
+    arms = [
+        (5, 9),
+        (6, 10)
+    ]
 
-    left_wrist = keypoints[9]
-    right_wrist = keypoints[10]
+    valid_arms = 0
 
-    left_valid = (
-        left_shoulder[2] >= threshold
-        and left_wrist[2] >= threshold
-    )
+    for shoulder_idx, wrist_idx in arms:
 
-    right_valid = (
-        right_shoulder[2] >= threshold
-        and right_wrist[2] >= threshold
-    )
+        shoulder = keypoints[shoulder_idx]
+        wrist = keypoints[wrist_idx]
 
-    left_raised = (
-        left_valid
-        and left_wrist[1] < left_shoulder[1]
-    )
+        # Validate keypoint confidence
+        if min(shoulder[2], wrist[2]) < threshold:
+            continue
 
-    right_raised = (
-        right_valid
-        and right_wrist[1] < right_shoulder[1]
-    )
+        valid_arms += 1
 
-    if left_raised or right_raised:
-        return True
+        # Check wrist position relative to shoulder
+        if wrist[1] < shoulder[1]:
+            return True
 
-    if left_valid and right_valid:
-        return False
+    # Insufficient pose information
+    if valid_arms < 2:
+        return None
 
-    return None
+    return False
 
 def classify_action(keypoints: np.ndarray) -> str:
     rasied = is_hand_raised(keypoints)
@@ -69,4 +60,153 @@ def calculate_angle(a,b,c):
     cosine = np.clip(cosine, -1.0,1.0)
     angle = np.degrees(np.arccos(cosine))
     return float(angle)
+
+def get_joint_angle(
+    keypoints,
+    indices,
+    threshold=0.5
+):
+
+    a, b, c = [
+        keypoints[index]
+        for index in indices
+    ]
+
+    if min(a[2], b[2], c[2]) < threshold:
+        return None
+
+    return calculate_angle(a, b, c)
     
+def is_sitting(keypoints):
+
+    sides = [
+        ((5, 11, 13), (11, 13, 15)),
+        ((6, 12, 14), (12, 14, 16))
+    ]
+
+    valid_sides = 0
+
+    for hip_indices, knee_indices in sides:
+
+        hip_angle = get_joint_angle(
+            keypoints,
+            hip_indices
+        )
+
+        knee_angle = get_joint_angle(
+            keypoints,
+            knee_indices
+        )
+
+        if hip_angle is None or knee_angle is None:
+            continue
+
+        valid_sides += 1
+
+        if (
+            60 <= hip_angle <= 120
+            and 60 <= knee_angle <= 120
+        ):
+            return True
+
+    if valid_sides == 0:
+        return None
+
+    return False
+
+
+def is_standing(keypoints):
+
+    sides = [
+        ((5, 11, 13), (11, 13, 15)),
+        ((6, 12, 14), (12, 14, 16))
+    ]
+
+    valid_sides = 0
+
+    for hip_indices, knee_indices in sides:
+
+        hip_angle = get_joint_angle(
+            keypoints,
+            hip_indices
+        )
+
+        knee_angle = get_joint_angle(
+            keypoints,
+            knee_indices
+        )
+
+        if hip_angle is None or knee_angle is None:
+            continue
+
+        valid_sides += 1
+
+        if hip_angle >= 150 and knee_angle >= 155:
+            return True
+
+    if valid_sides == 0:
+        return None
+
+    return False
+
+def is_reaching(keypoints, threshold=0.5):
+
+    arms = [
+        (5, 7, 9),
+        (6, 8, 10)
+    ]
+
+    valid_arms = 0
+
+    for shoulder_idx, elbow_idx, wrist_idx in arms:
+
+        shoulder = keypoints[shoulder_idx]
+        elbow = keypoints[elbow_idx]
+        wrist = keypoints[wrist_idx]
+
+        if min(
+            shoulder[2],
+            elbow[2],
+            wrist[2]
+        ) < threshold:
+            continue
+
+        angle = calculate_angle(
+            shoulder,
+            elbow,
+            wrist
+        )
+
+        if angle is None:
+            continue
+
+        valid_arms += 1
+
+        upper_arm = np.linalg.norm(
+            shoulder[:2] - elbow[:2]
+        )
+
+        forearm = np.linalg.norm(
+            elbow[:2] - wrist[:2]
+        )
+
+        arm_length = upper_arm + forearm
+
+        if arm_length < 1e-6:
+            continue
+
+        horizontal_extension = (
+            abs(wrist[0] - shoulder[0])
+            / arm_length
+        )
+
+        if (
+            angle >= 145
+            and horizontal_extension >= 0.6
+        ):
+            return True
+
+    if valid_arms == 0:
+        return None
+
+    return False
