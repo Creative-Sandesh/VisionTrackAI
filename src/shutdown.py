@@ -1,20 +1,14 @@
-
 import signal
 import threading
 
 
 class ShutdownHandler:
-
     def __init__(self):
 
         self.stop_requested = False
         self.previous_handlers = {}
 
-    def request_shutdown(
-        self,
-        signum=None,
-        frame=None
-    ):
+    def request_shutdown(self, signum=None, frame=None):
 
         # Request safe termination
         self.stop_requested = True

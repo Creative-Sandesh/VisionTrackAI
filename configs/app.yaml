@@ -9,6 +9,7 @@ video:
   height: 720
   save_video: true
   display: true
+  max_frames: null
 
 model:
   path: "yolo11n-pose.pt"
@@ -68,3 +69,20 @@ zones:
 logging:
   level: "INFO"
   directory: "logs"
+
+profiling:
+  enabled: true
+  warmup_frames: 10
+  synchronize_cuda: true
+
+benchmarking:
+  frames: 120
+  warmup_frames: 10
+  runs: 3
+
+resources:
+  fail_on_cleanup_error: true
+
+performance:
+  warning_latency_ms: 200.0
+  warning_gpu_memory_mb: 7168.0

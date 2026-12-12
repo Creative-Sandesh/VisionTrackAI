@@ -1,16 +1,15 @@
-
 import csv
 import json
-
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
+from time import perf_counter
+from typing import ClassVar
 
 from src.utils import format_timestamp
 
 
 class EventLogger:
-
-    FIELDS = [
+    FIELDS: ClassVar[list[str]] = [
         "timestamp",
         "timestamp_sec",
         "event",
@@ -23,24 +22,17 @@ class EventLogger:
         "center_x",
         "center_y",
         "distance_px",
-        "reason"
+        "reason",
     ]
 
-    def __init__(self, output_dir="outputs"):
+    def __init__(self, output_dir="outputs", profiler=None):
 
         # Create a unique session directory
-        self.session_id = datetime.now().strftime(
-            "%Y%m%d_%H%M%S_%f"
-        )
+        self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
 
-        self.output_dir = (
-            Path(output_dir) / self.session_id
-        )
+        self.output_dir = Path(output_dir) / self.session_id
 
-        self.output_dir.mkdir(
-            parents=True,
-            exist_ok=False
-        )
+        self.output_dir.mkdir(parents=True, exist_ok=False)
 
         # Define output paths
         self.json_path = self.output_dir / "events.json"
@@ -49,25 +41,18 @@ class EventLogger:
 
         self.event_count = 0
         self.closed = False
+        self.profiler = profiler
 
         # Open streaming output files
-        self.jsonl_file = open(
-            self.jsonl_path,
-            "w",
-            encoding="utf-8"
-        )
+        self.jsonl_file = open(self.jsonl_path, "w", encoding="utf-8")  # noqa: SIM115 - kept open for streaming
 
-        self.csv_file = open(
-            self.csv_path,
-            "w",
-            newline="",
-            encoding="utf-8"
-        )
+        try:
+            self.csv_file = open(self.csv_path, "w", newline="", encoding="utf-8")  # noqa: SIM115 - kept open for streaming
+        except Exception:
+            self.jsonl_file.close()
+            raise
 
-        self.csv_writer = csv.DictWriter(
-            self.csv_file,
-            fieldnames=self.FIELDS
-        )
+        self.csv_writer = csv.DictWriter(self.csv_file, fieldnames=self.FIELDS)
 
         self.csv_writer.writeheader()
 
@@ -83,58 +68,39 @@ class EventLogger:
         confidence=None,
         center=None,
         distance_px=None,
-        reason=None
+        reason=None,
     ):
 
         if self.closed:
             raise RuntimeError("Event logger is closed")
+
+        started = perf_counter()
 
         # Build structured event record
         record = {
             "timestamp": format_timestamp(timestamp),
             "timestamp_sec": round(float(timestamp), 4),
             "event": event,
-            "track_id": (
-                int(track_id)
-                if track_id is not None
-                else None
-            ),
+            "track_id": (int(track_id) if track_id is not None else None),
             "zone": zone,
             "action": action,
             "previous_action": previous_action,
             "dwell_time_sec": (
-                round(float(dwell_time_sec), 2)
-                if dwell_time_sec is not None
-                else None
+                round(float(dwell_time_sec), 2) if dwell_time_sec is not None else None
             ),
             "confidence": (
-                round(float(confidence), 4)
-                if confidence is not None
-                else None
+                round(float(confidence), 4) if confidence is not None else None
             ),
-            "center_x": (
-                int(center[0])
-                if center is not None
-                else None
-            ),
-            "center_y": (
-                int(center[1])
-                if center is not None
-                else None
-            ),
+            "center_x": (int(center[0]) if center is not None else None),
+            "center_y": (int(center[1]) if center is not None else None),
             "distance_px": (
-                round(float(distance_px), 2)
-                if distance_px is not None
-                else None
+                round(float(distance_px), 2) if distance_px is not None else None
             ),
-            "reason": reason
+            "reason": reason,
         }
 
         # Write JSON Lines record
-        self.jsonl_file.write(
-            json.dumps(record, ensure_ascii=False)
-            + "\n"
-        )
+        self.jsonl_file.write(json.dumps(record, ensure_ascii=False) + "\n")
 
         # Write CSV record
         self.csv_writer.writerow(record)
@@ -145,67 +111,44 @@ class EventLogger:
 
         self.event_count += 1
 
+        if self.profiler is not None:
+            self.profiler.record("event_logging", perf_counter() - started)
+
         return record
 
     def export_json(self):
 
         # Convert JSON Lines into a JSON array
-        with open(
-            self.jsonl_path,
-            "r",
-            encoding="utf-8"
-        ) as source:
+        with (
+            open(self.jsonl_path, "r", encoding="utf-8") as source,
+            open(self.json_path, "w", encoding="utf-8") as destination,
+        ):
+            destination.write("[\n")
 
-            with open(
-                self.json_path,
-                "w",
-                encoding="utf-8"
-            ) as destination:
+            first = True
 
-                destination.write("[\n")
+            for line in source:
+                if not line.strip():
+                    continue
 
-                first = True
+                if not first:
+                    destination.write(",\n")
 
-                for line in source:
+                record = json.loads(line)
 
-                    if not line.strip():
-                        continue
+                destination.write(json.dumps(record, indent=4, ensure_ascii=False))
 
-                    if not first:
-                        destination.write(",\n")
+                first = False
 
-                    record = json.loads(line)
-
-                    destination.write(
-                        json.dumps(
-                            record,
-                            indent=4,
-                            ensure_ascii=False
-                        )
-                    )
-
-                    first = False
-
-                destination.write("\n]\n")
+            destination.write("\n]\n")
 
     def save_summary(self, summary):
 
         # Save session statistics
-        summary_path = (
-            self.output_dir / "summary.json"
-        )
+        summary_path = self.output_dir / "summary.json"
 
-        with open(
-            summary_path,
-            "w",
-            encoding="utf-8"
-        ) as file:
-
-            json.dump(
-                summary,
-                file,
-                indent=4
-            )
+        with open(summary_path, "w", encoding="utf-8") as file:
+            json.dump(summary, file, indent=4)
 
     def close(self):
 
